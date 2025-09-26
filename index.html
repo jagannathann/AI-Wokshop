@@ -1,0 +1,554 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Café Control — Live Orders Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    // Tailwind config for on-the-fly theming
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            cafe: {
+              bg: '#0b0f14',
+              card: '#0f1720',
+              accent: '#22d3ee',
+              subtle: '#94a3b8',
+              good: '#34d399',
+              warn: '#fbbf24',
+              bad: '#f87171',
+            }
+          },
+          boxShadow: {
+            soft: '0 10px 30px rgba(0,0,0,0.25)',
+          },
+          borderRadius: {
+            '2xl': '1.25rem',
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Smooth scrolling for panels */
+    html { scroll-behavior: smooth; }
+  </style>
+</head>
+<body class="min-h-screen bg-cafe-bg text-slate-100">
+  <!-- Header -->
+  <header class="sticky top-0 z-40 backdrop-blur bg-cafe-bg/70 border-b border-white/10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <div class="flex items-center gap-3">
+        <div class="h-10 w-10 rounded-2xl bg-cafe.card ring-1 ring-white/10 grid place-items-center text-cafe-accent">☕</div>
+        <div>
+          <h1 class="text-xl md:text-2xl font-bold tracking-tight">Café Control — Live Orders</h1>
+          <p class="text-xs text-cafe-subtle">Manage orders, spot issues, and get smart suggestions — all in one view.</p>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <button id="addOneBtn" class="px-3 py-2 rounded-xl bg-cafe-accent/10 hover:bg-cafe-accent/20 ring-1 ring-cyan-400/30 text-cyan-200 text-sm">Add Demo Order</button>
+        <button id="addFiveBtn" class="px-3 py-2 rounded-xl bg-cafe-accent/10 hover:bg-cafe-accent/20 ring-1 ring-cyan-400/30 text-cyan-200 text-sm">Add 5 Demo Orders</button>
+        <div class="flex items-center gap-2 px-3 py-2 rounded-xl bg-cafe.card ring-1 ring-white/10 text-sm">
+          <label for="refreshSelect" class="text-cafe-subtle">Auto-refresh</label>
+          <select id="refreshSelect" class="bg-transparent outline-none">
+            <option value="0">Off</option>
+            <option value="5">Every 5s</option>
+            <option value="10" selected>Every 10s</option>
+            <option value="30">Every 30s</option>
+            <option value="60">Every 60s</option>
+          </select>
+        </div>
+        <button id="clearAllBtn" class="px-3 py-2 rounded-xl bg-white/5 hover:bg-white/10 ring-1 ring-white/10 text-slate-300 text-sm" title="Clear all data & settings">Reset Day</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Summary Bar -->
+  <section class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div class="rounded-2xl bg-cafe.card ring-1 ring-white/10 p-4 flex items-center gap-3 shadow-soft">
+        <div class="text-2xl">📦</div>
+        <div>
+          <div class="text-xs uppercase tracking-wider text-cafe-subtle">Total Orders (Today)</div>
+          <div id="sumTotal" class="text-2xl font-semibold">0</div>
+        </div>
+      </div>
+      <div class="rounded-2xl bg-cafe.card ring-1 ring-white/10 p-4 flex items-center gap-3 shadow-soft">
+        <div class="text-2xl">✅</div>
+        <div>
+          <div class="text-xs uppercase tracking-wider text-cafe-subtle">Ready</div>
+          <div id="sumReady" class="text-2xl font-semibold">0</div>
+        </div>
+      </div>
+      <div class="rounded-2xl bg-cafe.card ring-1 ring-white/10 p-4 flex items-center gap-3 shadow-soft">
+        <div class="text-2xl">⏳</div>
+        <div>
+          <div class="text-xs uppercase tracking-wider text-cafe-subtle">Pending</div>
+          <div id="sumPending" class="text-2xl font-semibold">0</div>
+        </div>
+      </div>
+      <div class="rounded-2xl bg-cafe.card ring-1 ring-white/10 p-4 flex items-center gap-3 shadow-soft">
+        <div class="text-2xl">💳</div>
+        <div>
+          <div class="text-xs uppercase tracking-wider text-cafe-subtle">Revenue (Today)</div>
+          <div id="sumRevenue" class="text-2xl font-semibold">$0.00</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main content layout: Alerts + Orders + Assistant -->
+  <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-6 grid grid-cols-1 lg:grid-cols-4 gap-6 pb-24">
+    <!-- Alerts Panel -->
+    <aside class="lg:col-span-1 space-y-4">
+      <div class="rounded-2xl bg-cafe.card ring-1 ring-white/10 p-4 shadow-soft">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="font-semibold">Alerts Panel</h2>
+          <span id="alertsCount" class="text-xs text-cafe-subtle">0 issues</span>
+        </div>
+        <ul id="alertsList" class="space-y-2 text-sm"></ul>
+        <p id="noAlertsMsg" class="text-xs text-emerald-300/80 hidden mt-2">All clear. No issues flagged right now ✨</p>
+      </div>
+
+      <div class="rounded-2xl bg-cafe.card ring-1 ring-white/10 p-4 shadow-soft">
+        <div class="flex items-center justify-between mb-2">
+          <h2 class="font-semibold">Smart Assistant</h2>
+          <button id="refreshAdviceBtn" class="text-xs px-2 py-1 rounded-lg bg-white/5 hover:bg-white/10 ring-1 ring-white/10">Refresh</button>
+        </div>
+        <ul id="adviceList" class="space-y-2 text-sm"></ul>
+      </div>
+    </aside>
+
+    <!-- Orders Grid -->
+    <section class="lg:col-span-3">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="font-semibold">Orders</h2>
+        <div class="flex items-center gap-2 text-sm">
+          <label for="statusFilter" class="text-cafe-subtle">Filter</label>
+          <select id="statusFilter" class="bg-cafe.card ring-1 ring-white/10 rounded-lg px-2 py-1">
+            <option value="all">All</option>
+            <option value="waiting">Waiting</option>
+            <option value="in progress">In Progress</option>
+            <option value="ready">Ready</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+        </div>
+      </div>
+      <div id="ordersGrid" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4"></div>
+      <p id="emptyMsg" class="text-sm text-cafe-subtle hidden">No orders yet. Add a demo order to get started.</p>
+    </section>
+  </main>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-4 left-1/2 -translate-x-1/2 bg-white/10 backdrop-blur text-slate-100 text-sm px-4 py-2 rounded-xl ring-1 ring-white/10 shadow-soft hidden"></div>
+
+  <script>
+    /**********************
+     * Data & Utilities   *
+     **********************/
+    const STORAGE_KEY = 'cafe.orders.v1';
+    const SETTINGS_KEY = 'cafe.settings.v1';
+    const LONG_WAIT_MINUTES = 10; // Alert threshold
+    const LARGE_GROUP_QTY = 6;    // Alert threshold
+
+    /** Random data pools **/
+    const NAMES = ['Alex','Jordan','Taylor','Riley','Casey','Sam','Drew','Jamie','Morgan','Avery','Cameron','Quinn','Reese','Hayden','Parker'];
+    const DRINKS = [
+      { name: 'Espresso', price: 3.0 },
+      { name: 'Americano', price: 3.5 },
+      { name: 'Latte', price: 4.5 },
+      { name: 'Cappuccino', price: 4.5 },
+      { name: 'Mocha', price: 5.0 },
+      { name: 'Flat White', price: 4.75 },
+      { name: 'Cold Brew', price: 4.25 },
+      { name: 'Iced Latte', price: 4.75 },
+    ];
+    const PASTRIES = [
+      { name: 'Croissant', price: 3.25 },
+      { name: 'Blueberry Muffin', price: 3.0 },
+      { name: 'Chocolate Chip Cookie', price: 2.25 },
+      { name: 'Banana Bread', price: 3.5 },
+      { name: 'Cinnamon Roll', price: 3.75 },
+    ];
+    const SNACKS = [
+      { name: 'Yogurt Parfait', price: 4.0 },
+      { name: 'Fruit Cup', price: 3.5 },
+      { name: 'Granola Bar', price: 2.0 },
+      { name: 'Bagel', price: 2.5 },
+    ];
+    const PAYMENT_METHODS = ['Cash','Card','UPI','Apple Pay','Google Pay'];
+
+    function uid() { return Math.random().toString(36).slice(2, 9); }
+    function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
+    function rndInt(min, max) { return Math.floor(Math.random() * (max - min + 1)) + min; }
+
+    function calcOrderTotal(order) {
+      return order.items.reduce((sum, it) => sum + it.price * it.qty, 0);
+    }
+
+    function formatCurrency(n) {
+      return n.toLocaleString(undefined, { style: 'currency', currency: 'USD' });
+    }
+
+    function minutesSince(ts) {
+      return Math.floor((Date.now() - ts) / 60000);
+    }
+
+    function relativeTime(ts) {
+      const m = minutesSince(ts);
+      if (m < 1) return 'just now';
+      if (m < 60) return m + 'm ago';
+      const h = Math.floor(m / 60); const rm = m % 60;
+      return `${h}h ${rm}m ago`;
+    }
+
+    function todayRange() {
+      const d = new Date();
+      const start = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      const end = start + 24*60*60*1000;
+      return [start, end];
+    }
+
+    function loadSettings() {
+      try { return JSON.parse(localStorage.getItem(SETTINGS_KEY)) || { refreshSec: 10 }; } catch { return { refreshSec: 10 }; }
+    }
+    function saveSettings(s) { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); }
+
+    function loadOrders() {
+      try { return JSON.parse(localStorage.getItem(STORAGE_KEY)) || []; } catch { return []; }
+    }
+    function saveOrders() { localStorage.setItem(STORAGE_KEY, JSON.stringify(orders)); }
+
+    /**********************
+     * State              *
+     **********************/
+    let orders = loadOrders();
+    let settings = loadSettings();
+    let refreshTimer = null;
+
+    /**********************
+     * Demo Order Factory *
+     **********************/
+    function randomItemFromPool() {
+      const pool = [DRINKS, PASTRIES, SNACKS][rndInt(0,2)];
+      const base = pick(pool);
+      return { name: base.name, price: base.price, qty: rndInt(1, 3), category: pool === DRINKS ? 'drink' : (pool === PASTRIES ? 'pastry' : 'snack') };
+    }
+
+    function createDemoOrder() {
+      const itemCount = rndInt(1, 5);
+      const items = Array.from({ length: itemCount }, randomItemFromPool);
+      // merge duplicates by name
+      const merged = Object.values(items.reduce((acc, it) => {
+        acc[it.name] = acc[it.name] ? { ...acc[it.name], qty: acc[it.name].qty + it.qty } : it;
+        return acc;
+      }, {}));
+
+      return {
+        id: uid(),
+        customer: pick(NAMES) + ' ' + String.fromCharCode(65 + rndInt(0,25)) + '.',
+        items: merged,
+        status: pick(['waiting','waiting','waiting','in progress']),
+        payment: pick(PAYMENT_METHODS),
+        createdAt: Date.now() - rndInt(0, 8) * 60 * 1000, // up to 8 min ago
+        cancelled: false,
+      };
+    }
+
+    /**********************
+     * Rendering          *
+     **********************/
+    const ordersGrid = document.getElementById('ordersGrid');
+    const emptyMsg   = document.getElementById('emptyMsg');
+
+    function renderOrders() {
+      const filterVal = document.getElementById('statusFilter').value;
+      const list = orders
+        .filter(o => filterVal === 'all' ? true : (o.status === filterVal))
+        .sort((a,b) => b.createdAt - a.createdAt);
+
+      ordersGrid.innerHTML = '';
+      if (list.length === 0) {
+        emptyMsg.classList.remove('hidden');
+        return;
+      }
+      emptyMsg.classList.add('hidden');
+
+      list.forEach(o => {
+        const total = calcOrderTotal(o);
+        const qtyTotal = o.items.reduce((s, it) => s + it.qty, 0);
+        const isCancelled = o.status === 'cancelled';
+
+        const card = document.createElement('div');
+        card.className = `rounded-2xl p-4 ring-1 ring-white/10 bg-cafe.card shadow-soft flex flex-col gap-3 ${isCancelled ? 'opacity-60' : ''}`;
+        card.innerHTML = `
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <div class="text-sm text-cafe-subtle">#${o.id}</div>
+              <div class="mt-0.5 text-lg font-semibold">${o.customer}</div>
+            </div>
+            <div class="text-right">
+              <div class="text-xs text-cafe-subtle" title="${new Date(o.createdAt).toLocaleString()}">${relativeTime(o.createdAt)}</div>
+              <div class="text-base font-semibold">${formatCurrency(total)}</div>
+            </div>
+          </div>
+          <div class="text-sm">
+            <ul class="space-y-1">
+              ${o.items.map(it => `<li class="flex justify-between"><span>${it.qty}× ${it.name}</span><span class="text-cafe-subtle">${formatCurrency(it.price * it.qty)}</span></li>`).join('')}
+            </ul>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="text-xs px-2 py-1 rounded-lg ring-1 ring-white/10 ${o.status==='ready'?'bg-emerald-500/10 text-emerald-300':o.status==='in progress'?'bg-amber-500/10 text-amber-300':o.status==='cancelled'?'bg-rose-500/10 text-rose-300':'bg-white/5 text-slate-300'}">${o.status.toUpperCase()}</span>
+            <span class="text-xs px-2 py-1 rounded-lg ring-1 ring-white/10 bg-white/5 text-slate-300">${o.payment}</span>
+            <span class="text-xs px-2 py-1 rounded-lg ring-1 ring-white/10 bg-white/5 text-slate-300" title="Items total">${qtyTotal} items</span>
+          </div>
+          <div class="mt-2 grid grid-cols-2 gap-2 text-sm">
+            <select data-act="setStatus" data-id="${o.id}" class="col-span-2 bg-white/5 ring-1 ring-white/10 rounded-xl px-2 py-2">
+              ${['waiting','in progress','ready','cancelled'].map(s => `<option value="${s}" ${o.status===s?'selected':''}>Set: ${s}</option>`).join('')}
+            </select>
+            <button data-act="advance" data-id="${o.id}" class="px-3 py-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 ring-1 ring-emerald-400/30 text-emerald-200">Advance</button>
+            <button data-act="cancel" data-id="${o.id}" class="px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 ring-1 ring-rose-400/30 text-rose-200">Cancel</button>
+          </div>
+        `;
+        ordersGrid.appendChild(card);
+      });
+    }
+
+    /**********************
+     * Summary & Alerts   *
+     **********************/
+    function updateSummary() {
+      const [start, end] = todayRange();
+      const todays = orders.filter(o => o.createdAt >= start && o.createdAt < end);
+      const totalOrders = todays.length;
+      const ready = todays.filter(o => o.status === 'ready').length;
+      const pending = todays.filter(o => o.status === 'waiting' || o.status === 'in progress').length;
+      const revenue = todays.filter(o => o.status !== 'cancelled').reduce((sum, o) => sum + calcOrderTotal(o), 0);
+      document.getElementById('sumTotal').textContent = totalOrders;
+      document.getElementById('sumReady').textContent = ready;
+      document.getElementById('sumPending').textContent = pending;
+      document.getElementById('sumRevenue').textContent = formatCurrency(revenue);
+    }
+
+    function renderAlerts() {
+      const listEl = document.getElementById('alertsList');
+      const countEl = document.getElementById('alertsCount');
+      const noMsg = document.getElementById('noAlertsMsg');
+      listEl.innerHTML = '';
+
+      const alerts = [];
+      // Long waiting (>10min) — only consider 'waiting' orders
+      const longWait = orders.filter(o => o.status === 'waiting' && minutesSince(o.createdAt) > LONG_WAIT_MINUTES);
+      longWait.forEach(o => alerts.push({ type: 'warn', text: `Order #${o.id} (${o.customer}) waiting ${minutesSince(o.createdAt)}m` }));
+      // Large group (>=6 items total)
+      orders.filter(o => o.status !== 'cancelled').forEach(o => {
+        const qty = o.items.reduce((s, it) => s + it.qty, 0);
+        if (qty >= LARGE_GROUP_QTY) alerts.push({ type: 'info', text: `Large group: #${o.id} (${qty} items) — prioritize batching` });
+      });
+      // Cancelled orders
+      const cancelled = orders.filter(o => o.status === 'cancelled');
+      cancelled.forEach(o => alerts.push({ type: 'bad', text: `Cancelled: #${o.id} (${o.customer})` }));
+
+      if (alerts.length === 0) {
+        noMsg.classList.remove('hidden');
+      } else {
+        noMsg.classList.add('hidden');
+        alerts.forEach(a => {
+          const li = document.createElement('li');
+          const pill = a.type==='warn'?'bg-amber-500/10 text-amber-300':(a.type==='bad'?'bg-rose-500/10 text-rose-300':'bg-white/5 text-slate-300');
+          li.className = `flex items-start gap-2 p-2 rounded-xl ring-1 ring-white/10 ${pill}`;
+          li.innerHTML = `<span>${a.type==='warn'?'⚠️':a.type==='bad'?'🛑':'📣'}</span><span>${a.text}</span>`;
+          listEl.appendChild(li);
+        });
+      }
+      countEl.textContent = `${alerts.length} ${alerts.length===1?'issue':'issues'}`;
+    }
+
+    /**********************
+     * Smart Assistant    *
+     **********************/
+    function renderAssistant() {
+      const list = document.getElementById('adviceList');
+      list.innerHTML = '';
+
+      const suggestions = [];
+
+      // 1) Item demand spikes (e.g., croissants)
+      const itemCounts = {};
+      orders.filter(o => o.status !== 'cancelled').forEach(o => o.items.forEach(it => {
+        itemCounts[it.name] = (itemCounts[it.name] || 0) + it.qty;
+      }));
+      const top = Object.entries(itemCounts).sort((a,b) => b[1]-a[1])[0];
+      if (top && top[1] >= 8) {
+        suggestions.push(`Consider prepping more <b>${top[0]}</b> — ${top[1]} ordered today.`);
+      }
+
+      // 2) Queue health
+      const pending = orders.filter(o => ['waiting','in progress'].includes(o.status));
+      const avgWait = pending.length ? Math.round(pending.reduce((s, o) => s + minutesSince(o.createdAt), 0) / pending.length) : 0;
+      if (avgWait >= 7) suggestions.push(`Average wait is <b>${avgWait}m</b>. Rebalance stations or pre-pull shots.`);
+
+      // 3) Ready rate
+      const [start, end] = todayRange();
+      const todays = orders.filter(o => o.createdAt >= start && o.createdAt < end);
+      const ready = todays.filter(o => o.status === 'ready').length;
+      if (todays.length >= 5) {
+        const rate = Math.round((ready / todays.length) * 100);
+        if (rate < 40) suggestions.push(`Ready rate is <b>${rate}%</b>. Expedite simple drinks to clear the queue.`);
+      }
+
+      // 4) Auto-refresh hint
+      const settingsHint = settings.refreshSec && settings.refreshSec > 0 ? null : 'Auto-refresh is off — enable it to auto-advance orders.';
+      if (settingsHint) suggestions.push(settingsHint);
+
+      if (suggestions.length === 0) suggestions.push('All good! Keep brewing ☕');
+
+      suggestions.forEach(s => {
+        const li = document.createElement('li');
+        li.className = 'p-2 rounded-xl bg-white/5 ring-1 ring-white/10';
+        li.innerHTML = s;
+        list.appendChild(li);
+      });
+    }
+
+    /**********************
+     * Auto-Refresh       *
+     **********************/
+    function maybeAdvanceOrder(o) {
+      if (o.status === 'cancelled' || o.status === 'ready') return;
+      const ageMin = minutesSince(o.createdAt);
+      // Simple progression logic with time bias
+      if (o.status === 'waiting' && (ageMin >= 2 || Math.random() < 0.25)) {
+        o.status = 'in progress';
+      } else if (o.status === 'in progress' && (ageMin >= 5 || Math.random() < 0.2)) {
+        o.status = 'ready';
+      }
+    }
+
+    function tick() {
+      // Simulate progress
+      orders.forEach(o => maybeAdvanceOrder(o));
+      saveOrders();
+      refreshAll();
+    }
+
+    function startAutoRefresh(sec) {
+      if (refreshTimer) clearInterval(refreshTimer);
+      if (!sec || sec <= 0) return;
+      refreshTimer = setInterval(tick, sec * 1000);
+    }
+
+    /**********************
+     * Event Handlers     *
+     **********************/
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      setTimeout(() => el.classList.add('hidden'), 1500);
+    }
+
+    document.getElementById('addOneBtn').addEventListener('click', () => {
+      orders.unshift(createDemoOrder());
+      saveOrders();
+      refreshAll();
+      toast('Demo order added');
+    });
+
+    document.getElementById('addFiveBtn').addEventListener('click', () => {
+      for (let i=0;i<5;i++) orders.unshift(createDemoOrder());
+      saveOrders();
+      refreshAll();
+      toast('5 demo orders added');
+    });
+
+    document.getElementById('clearAllBtn').addEventListener('click', () => {
+      if (!confirm('Reset the day? This clears all orders and settings.')) return;
+      orders = [];
+      settings = { refreshSec: 0 };
+      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(SETTINGS_KEY);
+      document.getElementById('refreshSelect').value = '0';
+      if (refreshTimer) clearInterval(refreshTimer);
+      refreshAll();
+      toast('Day reset');
+    });
+
+    document.getElementById('refreshSelect').addEventListener('change', (e) => {
+      const sec = Number(e.target.value);
+      settings.refreshSec = sec;
+      saveSettings(settings);
+      if (refreshTimer) clearInterval(refreshTimer);
+      startAutoRefresh(sec);
+      toast(sec ? `Auto-refresh set to ${sec}s` : 'Auto-refresh off');
+    });
+
+    document.getElementById('statusFilter').addEventListener('change', renderOrders);
+
+    // Delegate actions inside cards
+    ordersGrid.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-act]');
+      if (!btn) return;
+      const id = btn.getAttribute('data-id');
+      const o = orders.find(x => x.id === id);
+      if (!o) return;
+
+      const act = btn.getAttribute('data-act');
+      if (act === 'advance') {
+        if (o.status === 'waiting') o.status = 'in progress';
+        else if (o.status === 'in progress') o.status = 'ready';
+        toast(`Order #${o.id} advanced to ${o.status}`);
+      }
+      if (act === 'cancel') {
+        o.status = 'cancelled';
+        toast(`Order #${o.id} cancelled`);
+      }
+      saveOrders();
+      refreshAll();
+    });
+
+    ordersGrid.addEventListener('change', (e) => {
+      const sel = e.target.closest('select[data-act="setStatus"]');
+      if (!sel) return;
+      const id = sel.getAttribute('data-id');
+      const o = orders.find(x => x.id === id);
+      if (!o) return;
+      o.status = sel.value;
+      saveOrders();
+      refreshAll();
+      toast(`Order #${o.id} set to ${o.status}`);
+    });
+
+    document.getElementById('refreshAdviceBtn').addEventListener('click', () => {
+      renderAssistant();
+      toast('Assistant refreshed');
+    });
+
+    /**********************
+     * Init               *
+     **********************/
+    function refreshAll() {
+      renderOrders();
+      updateSummary();
+      renderAlerts();
+      renderAssistant();
+    }
+
+    // Initial seed if empty
+    if (orders.length === 0) {
+      orders = [createDemoOrder(), createDemoOrder(), createDemoOrder()];
+      saveOrders();
+    }
+
+    // Apply settings
+    const select = document.getElementById('refreshSelect');
+    select.value = String(settings.refreshSec || 0);
+    startAutoRefresh(settings.refreshSec);
+
+    // First render
+    refreshAll();
+  </script>
+</body>
+</html>
